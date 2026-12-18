@@ -164,6 +164,10 @@
       ["touchstart", "touchmove", "touchend", "touchcancel"].forEach(function (type) {
         window.addEventListener(type, onTouch, { capture: true, passive: false });
       });
+      // Safari sur iPhone : on bloque son propre zoom de page pour que le pincement aille au jeu.
+      ["gesturestart", "gesturechange", "gestureend"].forEach(function (type) {
+        document.addEventListener(type, function (e) { e.preventDefault(); }, { passive: false });
+      });
     })();
   }
 
@@ -183,9 +187,9 @@
 
   var config = {
     arguments: [],
-    dataUrl: "Build/Web.data.unityweb?v=18",
-    frameworkUrl: "Build/Web.framework.js.unityweb?v=18",
-    codeUrl: "Build/Web.wasm.unityweb?v=18",
+    dataUrl: "Build/Web.data.unityweb?v=21",
+    frameworkUrl: "Build/Web.framework.js.unityweb?v=21",
+    codeUrl: "Build/Web.wasm.unityweb?v=21",
     streamingAssetsUrl: "StreamingAssets",
     companyName: "Braise",
     productName: "Braise",
@@ -203,7 +207,7 @@
   };
 
   var loader = document.createElement("script");
-  loader.src = "Build/Web.loader.js?v=18";
+  loader.src = "Build/Web.loader.js?v=21";
   loader.onload = function () {
     createUnityInstance(canvas, config, function (progress) {
       barFill.style.width = Math.round(progress * 100) + "%";
