@@ -17,7 +17,9 @@
   #loading p { margin: 0; color: #bcc3d4; }
   #bar { width: min(280px, 70vw); height: 8px; border-radius: 4px; background: #262b3a; overflow: hidden; }
   #bar-fill { width: 0; height: 100%; background: #ffc74d; transition: width .2s linear; }
-  #error { display: none; max-width: 520px; color: #ffb3a6; white-space: pre-wrap; }
+  #error { display: none; max-width: 520px; max-height: 40vh; overflow: auto; color: #ffb3a6; white-space: pre-wrap; font-size: 13px; }
+  #reload { display: none; font: inherit; font-weight: 600; color: #12141c; background: #ffc74d; border: 0;
+    border-radius: 10px; padding: 12px 22px; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -29,6 +31,7 @@
   <h1>Braise</h1>
   <p id="status">Chargement du prototype…</p>
   <div id="bar"><div id="bar-fill"></div></div>
+  <button id="reload" type="button">Recharger le jeu</button>
   <p id="error"></p>
 </div>
 <script>
@@ -40,11 +43,88 @@
   var barFill = document.getElementById("bar-fill");
   var errorBox = document.getElementById("error");
 
+  var reloadButton = document.getElementById("reload");
+  var started = false;
+  reloadButton.addEventListener("click", function () { location.reload(); });
+
   function showError(message) {
     loading.style.display = "flex";
-    statusLine.textContent = "Le prototype n'a pas pu démarrer.";
+    statusLine.textContent = started
+      ? "Le jeu s'est arrêté sur une erreur. Ta partie est enregistrée."
+      : "Le prototype n'a pas pu démarrer.";
+    reloadButton.style.display = "inline-block";
     errorBox.style.display = "block";
     errorBox.textContent = String(message);
+  }
+
+  var params = new URLSearchParams(location.search);
+
+  // Essai sur ordinateur : « ?simuler=iphone » fait croire au jeu qu'il tourne sur un téléphone
+  // (écran tactile, pas de souris), pour vérifier ce mode sans avoir le téléphone en main.
+  if (params.get("simuler") === "iphone") {
+    try {
+      Object.defineProperty(navigator, "maxTouchPoints", { get: function () { return 5; } });
+      Object.defineProperty(navigator, "appVersion", { get: function () {
+        return "5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+      } });
+      var realMatchMedia = window.matchMedia.bind(window);
+      window.matchMedia = function (query) {
+        if (/any-pointer:\s*fine|any-hover:\s*hover/.test(query)) return { matches: false, media: query, addEventListener: function () {}, removeEventListener: function () {}, addListener: function () {}, removeListener: function () {} };
+        if (/any-pointer:\s*coarse/.test(query)) return { matches: true, media: query, addEventListener: function () {}, removeEventListener: function () {}, addListener: function () {}, removeListener: function () {} };
+        return realMatchMedia(query);
+      };
+    } catch (e) { console.warn(e); }
+  }
+
+  // Le doigt pilote le jeu comme une souris. Le moteur du jeu traite les appuis tactiles par un autre
+  // chemin que la souris, et ce chemin plante sur certains navigateurs : on intercepte donc chaque
+  // appui avant lui et on le rejoue comme un clic. Un seul doigt à la fois ; les autres sont ignorés.
+  // « ?tactile=unity » coupe cette traduction et rend les appuis au moteur (adresse de secours).
+  if (params.get("tactile") !== "unity") {
+    (function () {
+      var finger = null;
+      var lastX = 0, lastY = 0;
+      function replay(type, touch, buttons) {
+        var event = new MouseEvent(type, {
+          bubbles: true, cancelable: true, view: window,
+          clientX: touch.clientX, clientY: touch.clientY, screenX: touch.screenX, screenY: touch.screenY,
+          button: 0, buttons: buttons,
+          movementX: type === "mousemove" ? touch.clientX - lastX : 0,
+          movementY: type === "mousemove" ? touch.clientY - lastY : 0
+        });
+        lastX = touch.clientX;
+        lastY = touch.clientY;
+        canvas.dispatchEvent(event);
+      }
+      function mine(list) {
+        for (var i = 0; i < list.length; i++) if (list[i].identifier === finger) return list[i];
+        return null;
+      }
+      function onTouch(e) {
+        if (e.target !== canvas) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        var touch;
+        if (e.type === "touchstart") {
+          if (finger !== null) return;
+          touch = e.changedTouches[0];
+          finger = touch.identifier;
+          lastX = touch.clientX;
+          lastY = touch.clientY;
+          replay("mousemove", touch, 0);
+          replay("mousedown", touch, 1);
+        } else if (e.type === "touchmove") {
+          touch = mine(e.changedTouches);
+          if (touch) replay("mousemove", touch, 1);
+        } else {
+          touch = mine(e.changedTouches);
+          if (touch) { replay("mouseup", touch, 0); finger = null; }
+        }
+      }
+      ["touchstart", "touchmove", "touchend", "touchcancel"].forEach(function (type) {
+        window.addEventListener(type, onTouch, { capture: true, passive: false });
+      });
+    })();
   }
 
   // Certains navigateurs (Brave et Firefox sur iPhone, extensions) glissent leurs propres scripts
@@ -63,9 +143,9 @@
 
   var config = {
     arguments: [],
-    dataUrl: "Build/Web.data.unityweb?v=10",
-    frameworkUrl: "Build/Web.framework.js.unityweb?v=10",
-    codeUrl: "Build/Web.wasm.unityweb?v=10",
+    dataUrl: "Build/Web.data.unityweb?v=12",
+    frameworkUrl: "Build/Web.framework.js.unityweb?v=12",
+    codeUrl: "Build/Web.wasm.unityweb?v=12",
     streamingAssetsUrl: "StreamingAssets",
     companyName: "Braise",
     productName: "Braise",
@@ -83,11 +163,12 @@
   };
 
   var loader = document.createElement("script");
-  loader.src = "Build/Web.loader.js?v=10";
+  loader.src = "Build/Web.loader.js?v=12";
   loader.onload = function () {
     createUnityInstance(canvas, config, function (progress) {
       barFill.style.width = Math.round(progress * 100) + "%";
     }).then(function () {
+      started = true;
       loading.style.display = "none";
     }).catch(showError);
   };
