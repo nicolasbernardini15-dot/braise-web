@@ -84,6 +84,9 @@
     (function () {
       var finger = null;
       var lastX = 0, lastY = 0;
+      // Deux doigts : pincement pour zoomer. Le jeu reçoit le centre des doigts et le rapport d'écartement.
+      var pinch = null;          // { a, b, dist } pendant un pincement
+      var waitAllUp = false;     // après un pincement, on attend que tous les doigts soient levés
       function replay(type, touch, buttons) {
         var event = new MouseEvent(type, {
           bubbles: true, cancelable: true, view: window,
@@ -100,11 +103,48 @@
         for (var i = 0; i < list.length; i++) if (list[i].identifier === finger) return list[i];
         return null;
       }
+      function send(message) {
+        if (window.braiseGame) { try { window.braiseGame.SendMessage("Braise", "Pinch", message); } catch (err) { console.warn(err); } }
+      }
+      function pinchInfo(touches) {
+        var a = touches[0], b = touches[1];
+        var rect = canvas.getBoundingClientRect();
+        var mx = ((a.clientX + b.clientX) / 2 - rect.left) / rect.width;
+        var my = ((a.clientY + b.clientY) / 2 - rect.top) / rect.height;
+        var dist = Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
+        return { x: mx.toFixed(4), y: my.toFixed(4), dist: dist };
+      }
       function onTouch(e) {
         if (e.target !== canvas) return;
         e.preventDefault();
         e.stopImmediatePropagation();
         var touch;
+        if (e.touches.length >= 2 && !pinch) {
+          // Un deuxième doigt arrive : le jeu passe en pincement, le premier appui n'est pas un clic.
+          var info = pinchInfo(e.touches);
+          pinch = { dist: info.dist };
+          send("start;" + info.x + ";" + info.y);
+          var first = mine(e.touches);
+          if (first) { replay("mouseup", first, 0); }
+          finger = null;
+          waitAllUp = true;
+          return;
+        }
+        if (pinch) {
+          if (e.touches.length >= 2) {
+            var now = pinchInfo(e.touches);
+            send("move;" + now.x + ";" + now.y + ";" + (now.dist / pinch.dist).toFixed(4));
+            pinch.dist = now.dist;
+          } else {
+            send("end");
+            pinch = null;
+          }
+          return;
+        }
+        if (waitAllUp) {
+          if (e.touches.length === 0) waitAllUp = false;
+          return;
+        }
         if (e.type === "touchstart") {
           if (finger !== null) return;
           touch = e.changedTouches[0];
@@ -143,9 +183,9 @@
 
   var config = {
     arguments: [],
-    dataUrl: "Build/Web.data.unityweb?v=15",
-    frameworkUrl: "Build/Web.framework.js.unityweb?v=15",
-    codeUrl: "Build/Web.wasm.unityweb?v=15",
+    dataUrl: "Build/Web.data.unityweb?v=16",
+    frameworkUrl: "Build/Web.framework.js.unityweb?v=16",
+    codeUrl: "Build/Web.wasm.unityweb?v=16",
     streamingAssetsUrl: "StreamingAssets",
     companyName: "Braise",
     productName: "Braise",
@@ -163,11 +203,12 @@
   };
 
   var loader = document.createElement("script");
-  loader.src = "Build/Web.loader.js?v=15";
+  loader.src = "Build/Web.loader.js?v=16";
   loader.onload = function () {
     createUnityInstance(canvas, config, function (progress) {
       barFill.style.width = Math.round(progress * 100) + "%";
-    }).then(function () {
+    }).then(function (instance) {
+      window.braiseGame = instance;
       started = true;
       loading.style.display = "none";
     }).catch(showError);
