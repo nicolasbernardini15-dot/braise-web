@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Braise, prototype de test</title>
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<style>
+  html, body { margin: 0; height: 100%; background: #12141c; color: #e9ecf3; overflow: hidden;
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #unity-canvas { width: 100%; height: 100%; display: block; background: #12141c; touch-action: none; outline: none; }
+  #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 14px; background: #12141c; padding: 24px; text-align: center; }
+  #loading h1 { margin: 0; font-size: 28px; font-weight: 700; }
+  #loading p { margin: 0; color: #bcc3d4; }
+  #bar { width: min(280px, 70vw); height: 8px; border-radius: 4px; background: #262b3a; overflow: hidden; }
+  #bar-fill { width: 0; height: 100%; background: #ffc74d; transition: width .2s linear; }
+  #error { display: none; max-width: 520px; color: #ffb3a6; white-space: pre-wrap; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="unity-canvas" tabindex="-1"></canvas>
+</div>
+<div id="loading">
+  <h1>Braise</h1>
+  <p id="status">Chargement du prototype…</p>
+  <div id="bar"><div id="bar-fill"></div></div>
+  <p id="error"></p>
+</div>
+<script>
+  // Charge le build Unity (dossier Build) et affiche l'avancement.
+  // Les erreurs s'affichent dans la page : les fenêtres d'alerte ne sont pas disponibles ici.
+  var canvas = document.getElementById("unity-canvas");
+  var loading = document.getElementById("loading");
+  var statusLine = document.getElementById("status");
+  var barFill = document.getElementById("bar-fill");
+  var errorBox = document.getElementById("error");
+
+  function showError(message) {
+    loading.style.display = "flex";
+    statusLine.textContent = "Le prototype n'a pas pu démarrer.";
+    errorBox.style.display = "block";
+    errorBox.textContent = String(message);
+  }
+
+  var config = {
+    arguments: [],
+    dataUrl: "Build/Web.data.unityweb",
+    frameworkUrl: "Build/Web.framework.js.unityweb",
+    codeUrl: "Build/Web.wasm.unityweb",
+    streamingAssetsUrl: "StreamingAssets",
+    companyName: "Braise",
+    productName: "Braise",
+    productVersion: "0.1.0",
+    // Enregistre la partie dans le navigateur quand il le permet.
+    autoSyncPersistentDataPath: true,
+    // Limite la définition sur les écrans très denses pour garder un jeu fluide.
+    devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+    showBanner: function (message, type) {
+      if (type === "error") showError(message);
+      else console.log(message);
+    }
+  };
+
+  var loader = document.createElement("script");
+  loader.src = "Build/Web.loader.js";
+  loader.onload = function () {
+    createUnityInstance(canvas, config, function (progress) {
+      barFill.style.width = Math.round(progress * 100) + "%";
+    }).then(function () {
+      loading.style.display = "none";
+    }).catch(showError);
+  };
+  loader.onerror = function () { showError("Le fichier Build/Web.loader.js est introuvable."); };
+  document.body.appendChild(loader);
+</script>
+</body>
+</html>
