@@ -47,6 +47,20 @@
     errorBox.textContent = String(message);
   }
 
+  // Certains navigateurs (Brave et Firefox sur iPhone, extensions) glissent leurs propres scripts
+  // dans la page. Quand l'un d'eux plante, le chargeur Unity croit que le jeu a planté et abandonne.
+  // On écarte donc, avant lui, toute erreur qui ne vient ni des fichiers du jeu ni de son code.
+  function comesFromGame(event) {
+    var err = event.reason || event.error;
+    var trace = [event.filename, err && err.stack, err && (err.sourceURL || err.fileName)].join(" ");
+    return /blob:|\/Build\/|wasm/.test(trace);
+  }
+  function dropForeignErrors(event) {
+    if (!comesFromGame(event)) event.stopImmediatePropagation();
+  }
+  window.addEventListener("error", dropForeignErrors);
+  window.addEventListener("unhandledrejection", dropForeignErrors);
+
   var config = {
     arguments: [],
     dataUrl: "Build/Web.data.unityweb",
@@ -60,6 +74,8 @@
     autoSyncPersistentDataPath: true,
     // Limite la définition sur les écrans très denses pour garder un jeu fluide.
     devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+    // Une vraie erreur du jeu s'affiche dans la page, sans fenêtre d'alerte bloquante.
+    errorHandler: function (message) { showError(message); return true; },
     showBanner: function (message, type) {
       if (type === "error") showError(message);
       else console.log(message);
