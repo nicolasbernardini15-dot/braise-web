@@ -183,9 +183,9 @@
 
   var config = {
     arguments: [],
-    dataUrl: "Build/Web.data.unityweb?v=16",
-    frameworkUrl: "Build/Web.framework.js.unityweb?v=16",
-    codeUrl: "Build/Web.wasm.unityweb?v=16",
+    dataUrl: "Build/Web.data.unityweb?v=17",
+    frameworkUrl: "Build/Web.framework.js.unityweb?v=17",
+    codeUrl: "Build/Web.wasm.unityweb?v=17",
     streamingAssetsUrl: "StreamingAssets",
     companyName: "Braise",
     productName: "Braise",
@@ -203,7 +203,7 @@
   };
 
   var loader = document.createElement("script");
-  loader.src = "Build/Web.loader.js?v=16";
+  loader.src = "Build/Web.loader.js?v=17";
   loader.onload = function () {
     createUnityInstance(canvas, config, function (progress) {
       barFill.style.width = Math.round(progress * 100) + "%";
